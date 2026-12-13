@@ -1,0 +1,18 @@
+# Worktrees
+.worktrees/
+.claude/worktrees/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Dependencies, builds, logs
+node_modules/
+dist/
+build/
+*.log
+
+# OS
+.DS_Store
