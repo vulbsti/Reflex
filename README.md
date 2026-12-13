@@ -1,6 +1,29 @@
 # Reflex
 
-Game with real time stuff.
+Real-time, webcam-tracked 3D cardio endless runner built with **Three.js**, **MediaPipe BlazePose Lite (WebGL GPU)**, and **TypeScript + Vite**.
+
+Step or hop left/right, jump over low barriers, and duck under overhead laser gates — tracked live in your browser (~5–6 ms GPU inference) with zero backend latency.
+
+## Quick Start
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local Vite URL in Chrome or Edge, click **Start with Webcam**, step ~1.5–2.5 m back until your shoulders & torso are visible, hold still for ~0.75 s to lock calibration, and run!
+
+Keyboard controls (`A/D` or `←/→`, `W/↑/Space` Jump, `S/↓` Duck, `P/Esc` Pause, `M` Mute, `C` Calibrate) are always active alongside webcam tracking.
+
+## Scripts
+
+- `npm run dev` — Start local Vite dev server (includes `/api/save-diagnostic-*` dev middleware for 10 s motion sample recordings)
+- `npm test` — Run unit & biomechanics regression tests (Vitest)
+- `npm run build` — Type-check (`tsc --noEmit`) and build production bundle
+
+## Engineering Notes
+
+See [docs/motion-capture-and-game-feel.md](docs/motion-capture-and-game-feel.md) for everything learned about low-latency webcam pose tracking, human cardio biomechanics, calibration, and eliminating "experiential lag" through game feel.
 
 ## Workflow
 
