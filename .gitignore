@@ -13,6 +13,7 @@ node_modules/
 dist/
 build/
 *.log
+diagnostics/
 
 # OS
 .DS_Store
