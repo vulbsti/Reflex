@@ -3,47 +3,97 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>REFLEX — Real-Time Body-Tracked 3D Runner</title>
+    <title>BEYOND THE WALL — Game of Thrones Body-Tracked 3D Runner</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="app">
       <canvas id="game-canvas"></canvas>
 
+      <!-- Reactive Ice Frost Danger Vignette (intensifies as Wights close in!) -->
+      <div class="frost-vignette" id="frost-vignette" data-hearts="3"></div>
+
+      <!-- Real-Time 3D Opening Story Overlay (Vice-City / HBO Prestige Letterbox) -->
+      <div class="cinematic-overlay hidden" id="cinematic-overlay">
+        <div class="cinematic-bar top">
+          <span class="cinematic-chapter">GAME OF THRONES · TRIBUTE EDITION</span>
+          <button class="skip-intro-btn" id="btn-skip-intro">
+            Skip Intro (Space / Jump) ⏭
+          </button>
+        </div>
+
+        <div class="cinematic-title-block">
+          <div class="cinematic-kicker" id="intro-kicker">
+            THE LANDS OF ALWAYS WINTER
+          </div>
+          <h2 class="cinematic-title" id="intro-title">BEYOND THE WALL</h2>
+          <p class="cinematic-subtitle" id="intro-subtitle">
+            Hardhome has fallen. Castle Black lies leagues to the south.
+          </p>
+        </div>
+
+        <div class="cinematic-bar bottom">
+          <div class="cinematic-progress-track">
+            <div class="cinematic-progress-fill" id="intro-progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- Top HUD -->
       <header class="hud-top hidden" id="hud-top">
         <div class="hud-card score-card">
           <div class="metric">
-            <span class="label">SHIELD</span>
+            <span class="label">WATCH LIFE</span>
             <span class="value hearts" id="hud-hearts">♥♥♥</span>
           </div>
           <div class="metric">
-            <span class="label">SCORE</span>
+            <span class="label">HONOR</span>
             <span class="value" id="hud-score">0</span>
           </div>
           <div class="metric">
-            <span class="label">DIST</span>
+            <span class="label">TO THE WALL</span>
             <span class="value" id="hud-dist">0m</span>
           </div>
           <div class="metric">
-            <span class="label">SPEED</span>
+            <span class="label">PACE</span>
             <span class="value accent" id="hud-speed">1.0x</span>
           </div>
           <div class="metric">
-            <span class="label">MULT</span>
+            <span class="label">DRAGONGLASS</span>
             <span class="value gold" id="hud-mult">x1</span>
           </div>
         </div>
 
         <div class="hud-card cardio-card">
-          <div class="cardio-stat"><span class="dot jump"></span><span id="hud-jumps">0</span> Jumps</div>
-          <div class="cardio-stat"><span class="dot duck"></span><span id="hud-ducks">0</span> Ducks</div>
-          <div class="cardio-stat"><span class="dot dodge"></span><span id="hud-dodges">0</span> Dodges</div>
-          <div class="cardio-stat kcal"><span id="hud-kcal">0.0</span> kcal</div>
+          <div class="cardio-stat">
+            <span class="dot jump"></span><span id="hud-jumps">0</span> Jumps
+          </div>
+          <div class="cardio-stat">
+            <span class="dot duck"></span><span id="hud-ducks">0</span> Ducks
+          </div>
+          <div class="cardio-stat">
+            <span class="dot dodge"></span><span id="hud-dodges">0</span> Dodges
+          </div>
+          <div class="cardio-stat kcal">
+            <span id="hud-kcal">0.0</span> kcal
+          </div>
         </div>
 
         <div class="hud-actions">
-          <button class="icon-btn" id="btn-mute" title="Toggle Sound (M)">🔊</button>
-          <button class="icon-btn" id="btn-pause" title="Pause (Esc / P)">⏸</button>
+          <span class="music-pill hidden" id="music-pill">
+            ♪ Score Off
+          </span>
+          <button class="icon-btn" id="btn-mute" title="Toggle SFX (M)">
+            🔊
+          </button>
+          <button class="icon-btn" id="btn-pause" title="Pause (Esc / P)">
+            ⏸
+          </button>
         </div>
       </header>
 
@@ -53,7 +103,7 @@
       <!-- Webcam PiP & Telemetry Panel -->
       <aside class="tracker-panel" id="tracker-panel">
         <div class="tracker-header">
-          <span class="tracker-title">BODY TRACKER</span>
+          <span class="tracker-title">NIGHT'S WATCH TRACKER</span>
           <span class="latency-pill" id="latency-pill">OFFLINE</span>
         </div>
 
@@ -71,23 +121,44 @@
 
         <div class="tracker-controls">
           <div class="engine-toggle" role="group" aria-label="Tracking Engine">
-            <button class="seg-btn active" id="engine-pose" data-engine="pose-lite-gpu" title="MediaPipe BlazePose Lite on GPU (~5-10ms, accurate skeleton in any room)">
+            <button
+              class="seg-btn active"
+              id="engine-pose"
+              data-engine="pose-lite-gpu"
+              title="MediaPipe BlazePose Lite on GPU (~5-10ms, accurate skeleton in any room)"
+            >
               Pose GPU
             </button>
-            <button class="seg-btn" id="engine-turbo" data-engine="turbo-cv" title="Pure CV silhouette tracker (~1-2ms CPU, zero ML download)">
+            <button
+              class="seg-btn"
+              id="engine-turbo"
+              data-engine="turbo-cv"
+              title="Pure CV silhouette tracker (~1-2ms CPU, zero ML download)"
+            >
               Turbo CV (~1ms)
             </button>
           </div>
 
           <div class="control-row">
             <label for="sensitivity-slider">Sensitivity</label>
-            <input id="sensitivity-slider" type="range" min="0.6" max="1.6" step="0.05" value="1.0" />
+            <input
+              id="sensitivity-slider"
+              type="range"
+              min="0.6"
+              max="1.6"
+              step="0.05"
+              value="1.0"
+            />
             <span id="sensitivity-val">1.0x</span>
           </div>
 
           <div class="control-buttons">
-            <button class="mini-btn" id="btn-camera-toggle">Enable Camera</button>
-            <button class="mini-btn accent" id="btn-recalibrate" disabled>Calibrate (C)</button>
+            <button class="mini-btn" id="btn-camera-toggle">
+              Enable Camera
+            </button>
+            <button class="mini-btn accent" id="btn-recalibrate" disabled>
+              Calibrate (C)
+            </button>
           </div>
 
           <button class="mini-btn record-btn" id="btn-record-diag">
@@ -100,84 +171,124 @@
       <!-- Main Modal Overlay (Start / Calibrating / Paused / Game Over) -->
       <main class="modal-backdrop" id="modal-backdrop">
         <!-- Start Screen -->
-        <section class="modal-card" id="screen-start">
-          <div class="brand-tag">REAL-TIME CARDIO RUNNER</div>
-          <h1 class="brand-title">REFLEX</h1>
-          <p class="subtitle">
-            Step left &amp; right, jump hurdles, and duck under laser gates — tracked live via your webcam in milliseconds.
-          </p>
-
-          <div class="moves-grid">
-            <div class="move-chip">
-              <div class="move-icon">⬅️ ➡️</div>
-              <div class="move-name">Step / Jump Side</div>
-              <div class="move-hint">Switch lanes (A / D)</div>
-            </div>
-            <div class="move-chip">
-              <div class="move-icon">⬆️</div>
-              <div class="move-name">Jump Up</div>
-              <div class="move-hint">Clear low barriers (W / Space)</div>
-            </div>
-            <div class="move-chip">
-              <div class="move-icon">⬇️</div>
-              <div class="move-name">Duck / Squat</div>
-              <div class="move-hint">Slide under gates (S / Down)</div>
+        <section class="modal-card start-card" id="screen-start">
+          <div class="keyart-banner">
+            <img
+              src="/assets/title_keyart.jpg"
+              alt="Beyond the Wall — Night's Watch ranger racing toward the Ice Wall"
+            />
+            <div class="keyart-scrim"></div>
+            <div class="keyart-titles">
+              <div class="brand-tag">GAME OF THRONES · CARDIO RUNNER</div>
+              <h1 class="brand-title">BEYOND THE WALL</h1>
             </div>
           </div>
 
-          <div class="engine-note" id="start-camera-status">
-            <strong>Real-Time Body Tracking:</strong> Uses <strong>Pose GPU</strong> (BlazePose Lite on WebGL, ~5–10ms) for accurate skeleton tracking, or switch to <strong>Turbo CV (~1ms)</strong>. Stand ~1.5–2.5m back.
-          </div>
+          <div class="start-body">
+            <p class="subtitle">
+              Play as <strong>Jon Snow</strong> carrying the Dragonglass beacon
+              back to Castle Black. Outrun the <strong>Night King</strong> and
+              his Army of the Dead while <strong>Viserion</strong> stalks the
+              blizzard skies — tracked live by your webcam.
+            </p>
 
-          <div class="modal-cta-row">
-            <button class="primary-btn" id="btn-start-cam">Start with Webcam</button>
-            <button class="secondary-btn" id="btn-start-kb">Play with Keyboard</button>
-          </div>
+            <div class="moves-grid">
+              <div class="move-chip">
+                <div class="move-icon">⚔️</div>
+                <div class="move-name">Dodge Monoliths</div>
+                <div class="move-hint">Step Left / Right (A / D)</div>
+              </div>
+              <div class="move-chip">
+                <div class="move-icon">🔥</div>
+                <div class="move-name">Jump Fire Hurdles</div>
+                <div class="move-hint">Jump Up (W / Space)</div>
+              </div>
+              <div class="move-chip">
+                <div class="move-icon">❄️</div>
+                <div class="move-name">Duck Frost Arches</div>
+                <div class="move-hint">Squat / Slide (S / Down)</div>
+              </div>
+            </div>
 
-          <div class="best-score-line" id="start-best-score"></div>
+            <div class="engine-note" id="start-camera-status">
+              <strong>Real-Time Body Tracking:</strong> Uses
+              <strong>Pose GPU</strong> (BlazePose Lite, ~5–10ms) or
+              <strong>Turbo CV (~1ms)</strong>. Stand ~1.5–2.5m back. Stumble
+              and the Wights surge closer — run 200m clean to push them back!
+            </div>
+
+            <div class="modal-cta-row">
+              <button class="primary-btn" id="btn-start-cam">
+                Start with Webcam
+              </button>
+              <button class="secondary-btn" id="btn-start-kb">
+                Play with Keyboard
+              </button>
+              <button
+                class="ghost-btn hidden"
+                id="btn-watch-intro"
+                title="Watch the full 3D opening story sequence"
+              >
+                ▶ Watch Story Intro
+              </button>
+            </div>
+
+            <div class="best-score-line" id="start-best-score"></div>
+          </div>
         </section>
 
         <!-- Calibration Screen -->
         <section class="modal-card hidden" id="screen-calibrate">
-          <div class="brand-tag">QUICK AUTO-CALIBRATION</div>
+          <div class="brand-tag">NIGHT'S WATCH CALIBRATION</div>
           <h2 class="modal-heading" id="calib-heading">Stand in the Center</h2>
           <p class="subtitle" id="calib-desc">
-            Step back so your shoulders &amp; torso are clearly visible in the preview, then hold still for 1 second.
+            Step back so your shoulders &amp; torso are clearly visible in the
+            preview, then hold still for 1 second before the horn blows.
           </p>
           <div class="calib-bar-track">
             <div class="calib-bar-fill" id="calib-bar-fill"></div>
           </div>
           <div class="modal-cta-row">
-            <button class="secondary-btn" id="btn-skip-calib">Skip (Keyboard Only)</button>
+            <button class="secondary-btn" id="btn-skip-calib">
+              Skip (Keyboard Only)
+            </button>
           </div>
         </section>
 
         <!-- Pause Screen -->
         <section class="modal-card hidden" id="screen-pause">
-          <div class="brand-tag">PAUSED</div>
+          <div class="brand-tag">HOLD THE GATE</div>
           <h2 class="modal-heading">Catch Your Breath</h2>
+          <p class="subtitle">
+            The blizzard waits for no ranger. Resume your sprint toward Castle
+            Black when ready.
+          </p>
           <div class="modal-cta-row">
             <button class="primary-btn" id="btn-resume">Resume Run</button>
-            <button class="secondary-btn" id="btn-pause-recalib">Recalibrate</button>
-            <button class="secondary-btn" id="btn-pause-restart">Restart</button>
+            <button class="secondary-btn" id="btn-pause-recalib">
+              Recalibrate
+            </button>
+            <button class="secondary-btn" id="btn-pause-restart">
+              Restart
+            </button>
           </div>
         </section>
 
         <!-- Game Over Screen -->
         <section class="modal-card hidden" id="screen-gameover">
-          <div class="brand-tag danger">RUN COMPLETE</div>
-          <h2 class="modal-heading">Impact!</h2>
+          <div class="brand-tag danger">AND NOW MY WATCH HAS ENDED</div>
+          <h2 class="modal-heading">Winter Claimed You</h2>
           <div class="summary-grid">
             <div class="summary-stat">
-              <span class="label">FINAL SCORE</span>
+              <span class="label">HONOR SCORE</span>
               <span class="value" id="go-score">0</span>
             </div>
             <div class="summary-stat">
-              <span class="label">BEST SCORE</span>
+              <span class="label">BEST RECORD</span>
               <span class="value gold" id="go-best">0</span>
             </div>
             <div class="summary-stat">
-              <span class="label">DISTANCE</span>
+              <span class="label">DISTANCE RUN</span>
               <span class="value" id="go-dist">0m</span>
             </div>
             <div class="summary-stat">
@@ -186,8 +297,15 @@
             </div>
           </div>
           <div class="modal-cta-row">
-            <button class="primary-btn" id="btn-retry">Run Again (Space / Jump)</button>
-            <button class="secondary-btn" id="btn-go-recalib">Recalibrate</button>
+            <button class="primary-btn" id="btn-retry">
+              Run Again (Space / Jump)
+            </button>
+            <button class="secondary-btn hidden" id="btn-go-intro">
+              Replay Story Intro
+            </button>
+            <button class="secondary-btn" id="btn-go-recalib">
+              Recalibrate
+            </button>
           </div>
         </section>
       </main>
