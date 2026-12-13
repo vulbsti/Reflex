@@ -2,7 +2,21 @@ export type Lane = -1 | 0 | 1;
 
 export type TrackerEngineId = 'turbo-cv' | 'pose-lite-gpu';
 
-export type GameMode = 'menu' | 'calibrating' | 'playing' | 'paused' | 'gameover';
+export type GameMode =
+  | 'menu'
+  | 'calibrating'
+  | 'intro'
+  | 'playing'
+  | 'paused'
+  | 'gameover';
+
+export interface IntroBeat {
+  kicker: string;
+  title: string;
+  subtitle: string;
+  progress: number; // 0..1 across full cinematic
+  phase: 'wall' | 'night-king' | 'viserion' | 'handoff';
+}
 
 export type ActionKind = 'jump' | 'duck-start' | 'duck-end' | 'lane';
 

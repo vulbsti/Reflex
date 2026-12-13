@@ -2,6 +2,7 @@ import type {
   CardioStats,
   GameMode,
   GameSnapshot,
+  IntroBeat,
   Lane,
   LiveMotionIntent,
   PlayerActionEvent,
@@ -12,6 +13,8 @@ import {
   evaluateObstacleContact,
   getRunwayMultiplier,
 } from './collisionLogic';
+import { IntroDirector } from './introDirector';
+import type { MusicPlayer } from './musicPlayer';
 import {
   type CoinVisual,
   LANE_WIDTH,
@@ -43,16 +46,20 @@ export interface GameCallbacks {
     label: string,
     accent: 'jump' | 'duck' | 'lane' | 'coin' | 'stumble'
   ) => void;
+  onIntroBeat?: (beat: IntroBeat | null) => void;
 }
 
 export class GameEngine {
   private readonly scene: RunnerScene;
   private readonly sfx: SoundEffects;
+  private readonly music?: MusicPlayer;
   private readonly callbacks: GameCallbacks;
+  private readonly introDirector = new IntroDirector();
 
   private mode: GameMode = 'menu';
   private rafId: number | null = null;
   private lastFrameMs = 0;
+  private introStartedAtMs = 0;
 
   // Player state
   private targetLane: Lane = 0;
@@ -97,10 +104,12 @@ export class GameEngine {
   constructor(
     canvas: HTMLCanvasElement,
     sfx: SoundEffects,
-    callbacks: GameCallbacks
+    callbacks: GameCallbacks,
+    music?: MusicPlayer
   ) {
     this.scene = new RunnerScene(canvas);
     this.sfx = sfx;
+    this.music = music;
     this.callbacks = callbacks;
     this.bestScore = this.loadBestScore();
     this.startLoop();
@@ -111,12 +120,49 @@ export class GameEngine {
   }
 
   setMode(mode: GameMode): void {
+    if (mode !== 'intro') {
+      this.introDirector.stop();
+      this.callbacks.onIntroBeat?.(null);
+    }
     this.mode = mode;
     this.emitSnapshot();
   }
 
-  startRun(): void {
+  /**
+   * Plays the real-time 3D Vice-City-style opening story cutscene,
+   * then seamlessly hands the camera off behind Jon Snow straight into gameplay!
+   */
+  startStoryIntro(): void {
     this.clearWorld();
+    this.targetLane = 0;
+    this.playerX = 0;
+    this.playerVx = 0;
+    this.playerY = 0;
+    this.playerVy = 0;
+    this.visualLeanOffset = 0;
+    this.isGrounded = true;
+    this.isDucking = false;
+    this.hearts = MAX_HEARTS;
+    this.invulnTimer = 0;
+    this.mode = 'intro';
+    this.introStartedAtMs = performance.now();
+    this.introDirector.start();
+    void this.music?.playCue('intro');
+    this.callbacks.onIntroBeat?.(this.introDirector.getPose().beat);
+    this.emitSnapshot();
+  }
+
+  skipIntro(): void {
+    if (this.mode !== 'intro') return;
+    this.introDirector.stop();
+    this.callbacks.onIntroBeat?.(null);
+    this.startRun(true);
+  }
+
+  startRun(fromIntro = false): void {
+    this.clearWorld();
+    this.introDirector.stop();
+    this.callbacks.onIntroBeat?.(null);
     this.mode = 'playing';
     this.targetLane = 0;
     this.playerX = 0;
@@ -147,7 +193,9 @@ export class GameEngine {
     this.lastPatternIndex = -1;
     this.lastSafeLane = 0;
 
-    this.sfx.playStart();
+    if (!fromIntro) {
+      this.sfx.playStart();
+    }
     this.emitSnapshot();
   }
 
@@ -174,6 +222,16 @@ export class GameEngine {
     // Allow jumping on game over screen to restart hands-free!
     if (this.mode === 'gameover' && event.kind === 'jump') {
       this.startRun();
+      return;
+    }
+
+    // Allow jumping during the 3D opening story (after brief 1.5s guard) to skip straight into the run!
+    if (
+      this.mode === 'intro' &&
+      event.kind === 'jump' &&
+      performance.now() - this.introStartedAtMs > 1500
+    ) {
+      this.skipIntro();
       return;
     }
 
@@ -270,9 +328,44 @@ export class GameEngine {
 
       if (this.mode === 'playing') {
         this.stepSimulation(dt, nowMs);
+      } else if (this.mode === 'intro') {
+        this.runTime += dt;
+        const finished = this.introDirector.update(dt, {
+          onHornBlast: (n) => this.sfx.playHornBlast(n),
+          onNightKingRise: () => this.sfx.playNightKingRise(),
+          onDragonRoar: () => this.sfx.playDragonRoar(),
+        });
+        if (finished) {
+          this.startRun(true);
+        } else {
+          const pose = this.introDirector.getPose();
+          this.callbacks.onIntroBeat?.(pose.beat);
+          this.scene.update(
+            dt,
+            {
+              x: 0,
+              leanOffset: 0,
+              y: 0,
+              vx: 0,
+              vy: 0,
+              isDucking: false,
+              isGrounded: true,
+              speed: pose.beat.phase === 'handoff' ? 14 * pose.jonReadyPose : 4.5,
+              runTime: this.runTime,
+              invulnTimer: 0,
+              hearts: this.hearts,
+              maxHearts: MAX_HEARTS,
+              mode: 'intro',
+              introPose: pose,
+            },
+            this.coins,
+            this.obstacles
+          );
+        }
       } else {
         // Gentle idle showcase camera & track glide on menu/calibration
-        const idleSpeed = this.mode === 'paused' || this.mode === 'gameover' ? 0 : 10;
+        const idleSpeed =
+          this.mode === 'paused' || this.mode === 'gameover' ? 0 : 8.5;
         this.runTime += dt;
         this.scene.update(
           dt,
@@ -287,6 +380,10 @@ export class GameEngine {
             speed: idleSpeed,
             runTime: this.runTime,
             invulnTimer: 0,
+            hearts: this.hearts,
+            maxHearts: MAX_HEARTS,
+            mode: this.mode,
+            introPose: null,
           },
           this.coins,
           this.obstacles
@@ -315,7 +412,8 @@ export class GameEngine {
         this.cleanDistanceSinceHit = 0;
         this.hearts = Math.min(MAX_HEARTS, this.hearts + 1);
         this.sfx.playShieldRestore();
-        this.callbacks.onActionCallout?.('♥ HEART RESTORED!', 'coin');
+        this.scene.spawnBurst(this.playerX, this.playerY + 1.1, 0, 0xfb923c, 18);
+        this.callbacks.onActionCallout?.('♥ WALL LIGHT RESTORED!', 'coin');
         this.emitSnapshot();
       }
     }
@@ -467,6 +565,11 @@ export class GameEngine {
         speed: this.speed,
         runTime: this.runTime,
         invulnTimer: this.invulnTimer,
+        distanceM: this.distanceM,
+        hearts: this.hearts,
+        maxHearts: MAX_HEARTS,
+        mode: this.mode,
+        introPose: null,
       },
       this.coins,
       this.obstacles
@@ -491,9 +594,9 @@ export class GameEngine {
       this.speed = Math.max(BASE_SPEED, this.speed * 0.88);
       this.sfx.playStumble();
       this.scene.triggerCameraShake(0.42);
-      this.scene.spawnBurst(this.playerX, this.playerY + 1.0, 0, 0xfb923c, 16);
+      this.scene.spawnBurst(this.playerX, this.playerY + 1.0, 0, 0x38e8ff, 18);
       this.callbacks.onActionCallout?.(
-        `STUMBLE! ${this.hearts} ♥ LEFT`,
+        `THE DEAD CLOSE IN! ${this.hearts} ♥ LEFT`,
         'stumble'
       );
       this.emitSnapshot();
@@ -504,7 +607,7 @@ export class GameEngine {
     this.mode = 'gameover';
     this.sfx.playCrash();
     this.scene.triggerCameraShake(0.7);
-    this.scene.spawnBurst(this.playerX, this.playerY + 1.0, 0, 0xef4444, 28);
+    this.scene.spawnBurst(this.playerX, this.playerY + 1.0, 0, 0x38e8ff, 30);
 
     const roundedScore = Math.floor(this.score);
     if (roundedScore > this.bestScore) {

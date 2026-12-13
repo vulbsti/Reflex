@@ -1,8 +1,14 @@
 import './styles.css';
 import { SoundEffects } from './game/audio';
 import { GameEngine } from './game/gameEngine';
+import { MusicPlayer } from './game/musicPlayer';
 import { WebcamController } from './tracking/webcamController';
-import type { GameSnapshot, TrackerEngineId, TrackerTelemetry } from './types';
+import type {
+  GameSnapshot,
+  IntroBeat,
+  TrackerEngineId,
+  TrackerTelemetry,
+} from './types';
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -14,6 +20,14 @@ function byId<T extends HTMLElement>(id: string): T {
 const gameCanvas = byId<HTMLCanvasElement>('game-canvas');
 const webcamVideo = byId<HTMLVideoElement>('webcam-video');
 const trackerOverlay = byId<HTMLCanvasElement>('tracker-overlay');
+const frostVignette = byId<HTMLElement>('frost-vignette');
+
+const cinematicOverlay = byId<HTMLElement>('cinematic-overlay');
+const introKicker = byId<HTMLElement>('intro-kicker');
+const introTitle = byId<HTMLElement>('intro-title');
+const introSubtitle = byId<HTMLElement>('intro-subtitle');
+const introProgressFill = byId<HTMLElement>('intro-progress-fill');
+const btnSkipIntro = byId<HTMLButtonElement>('btn-skip-intro');
 
 const hudTop = byId<HTMLElement>('hud-top');
 const hudHearts = byId<HTMLElement>('hud-hearts');
@@ -25,6 +39,7 @@ const hudJumps = byId<HTMLElement>('hud-jumps');
 const hudDucks = byId<HTMLElement>('hud-ducks');
 const hudDodges = byId<HTMLElement>('hud-dodges');
 const hudKcal = byId<HTMLElement>('hud-kcal');
+const musicPill = byId<HTMLElement>('music-pill');
 const btnMute = byId<HTMLButtonElement>('btn-mute');
 const btnPause = byId<HTMLButtonElement>('btn-pause');
 
@@ -61,14 +76,26 @@ const goCardio = byId<HTMLElement>('go-cardio');
 
 const btnStartCam = byId<HTMLButtonElement>('btn-start-cam');
 const btnStartKb = byId<HTMLButtonElement>('btn-start-kb');
+const btnWatchIntro = byId<HTMLButtonElement>('btn-watch-intro');
 const btnSkipCalib = byId<HTMLButtonElement>('btn-skip-calib');
 const btnResume = byId<HTMLButtonElement>('btn-resume');
 const btnPauseRecalib = byId<HTMLButtonElement>('btn-pause-recalib');
 const btnPauseRestart = byId<HTMLButtonElement>('btn-pause-restart');
 const btnRetry = byId<HTMLButtonElement>('btn-retry');
+const btnGoIntro = byId<HTMLButtonElement>('btn-go-intro');
 const btnGoRecalib = byId<HTMLButtonElement>('btn-go-recalib');
 
 const sfx = new SoundEffects();
+const music = new MusicPlayer((source) => {
+  if (source === 'suno-audio') {
+    musicPill.textContent = '♪ Suno Score';
+    musicPill.classList.add('suno');
+  } else {
+    musicPill.textContent = '♪ Northern Score';
+    musicPill.classList.remove('suno');
+  }
+});
+
 let toastTimer: number | null = null;
 let startRunAfterCalibration = false;
 
@@ -83,13 +110,31 @@ function showCallout(
   }
   toastTimer = window.setTimeout(() => {
     actionToast.classList.remove('show');
-  }, 360);
+  }, 420);
 }
 
-const game = new GameEngine(gameCanvas, sfx, {
-  onSnapshot: renderSnapshot,
-  onActionCallout: showCallout,
-});
+function renderIntroBeat(beat: IntroBeat | null): void {
+  if (!beat) {
+    cinematicOverlay.classList.add('hidden');
+    return;
+  }
+  cinematicOverlay.classList.remove('hidden');
+  introKicker.textContent = beat.kicker;
+  introTitle.textContent = beat.title;
+  introSubtitle.textContent = beat.subtitle;
+  introProgressFill.style.width = `${Math.round(beat.progress * 100)}%`;
+}
+
+const game = new GameEngine(
+  gameCanvas,
+  sfx,
+  {
+    onSnapshot: renderSnapshot,
+    onActionCallout: showCallout,
+    onIntroBeat: renderIntroBeat,
+  },
+  music
+);
 
 const webcam = new WebcamController(webcamVideo, trackerOverlay, {
   onActions: (actions) => {
@@ -114,7 +159,7 @@ const webcam = new WebcamController(webcamVideo, trackerOverlay, {
     calibHeading.textContent = 'Locked In!';
     if (startRunAfterCalibration) {
       startRunAfterCalibration = false;
-      game.startRun();
+      launchFirstOrQuickRun();
     } else if (game.currentMode === 'calibrating') {
       game.setMode('playing');
     }
@@ -130,9 +175,21 @@ const webcam = new WebcamController(webcamVideo, trackerOverlay, {
   },
 });
 
+function launchFirstOrQuickRun(_forceIntro = false): void {
+  // Music & opening movie paused for direct 3D world & gameplay testing
+  game.startRun();
+}
+
+function toggleAllAudio(): void {
+  const muted = sfx.toggleMute();
+  music.setMuted(muted);
+  btnMute.textContent = muted ? '🔇' : '🔊';
+}
+
 function renderSnapshot(snap: GameSnapshot): void {
   hudHearts.textContent =
-    '♥'.repeat(snap.hearts) + '♡'.repeat(Math.max(0, snap.maxHearts - snap.hearts));
+    '♥'.repeat(snap.hearts) +
+    '♡'.repeat(Math.max(0, snap.maxHearts - snap.hearts));
   hudScore.textContent = snap.score.toLocaleString();
   hudDist.textContent = `${snap.distanceM}m`;
   hudSpeed.textContent = `${snap.speedMultiplier.toFixed(1)}x`;
@@ -142,20 +199,30 @@ function renderSnapshot(snap: GameSnapshot): void {
   hudDodges.textContent = String(snap.cardio.dodges);
   hudKcal.textContent = snap.cardio.kcal.toFixed(1);
 
+  // Drive reactive icy frost danger rim around the screen edges!
+  frostVignette.dataset.hearts =
+    snap.mode === 'playing' || snap.mode === 'gameover'
+      ? String(snap.hearts)
+      : '3';
+
   if (snap.bestScore > 0) {
-    startBestScore.textContent = `PERSONAL BEST: ${snap.bestScore.toLocaleString()}`;
+    startBestScore.textContent = `NIGHT'S WATCH RECORD: ${snap.bestScore.toLocaleString()}`;
   }
 
   // Toggle screens
   const showHud = snap.mode === 'playing' || snap.mode === 'paused';
   hudTop.classList.toggle('hidden', !showHud);
 
-  const showModal = snap.mode !== 'playing';
+  const showModal = snap.mode !== 'playing' && snap.mode !== 'intro';
   modalBackdrop.classList.toggle('hidden', !showModal);
   screenStart.classList.toggle('hidden', snap.mode !== 'menu');
   screenCalibrate.classList.toggle('hidden', snap.mode !== 'calibrating');
   screenPause.classList.toggle('hidden', snap.mode !== 'paused');
   screenGameOver.classList.toggle('hidden', snap.mode !== 'gameover');
+
+  if (snap.mode !== 'intro') {
+    cinematicOverlay.classList.add('hidden');
+  }
 
   if (snap.mode === 'gameover') {
     goScore.textContent = snap.score.toLocaleString();
@@ -236,13 +303,21 @@ btnStartCam.addEventListener('click', () => {
 });
 
 btnStartKb.addEventListener('click', () => {
-  game.startRun();
+  launchFirstOrQuickRun();
+});
+
+btnWatchIntro.addEventListener('click', () => {
+  launchFirstOrQuickRun(true);
+});
+
+btnSkipIntro.addEventListener('click', () => {
+  game.skipIntro();
 });
 
 btnSkipCalib.addEventListener('click', () => {
   webcam.cancelCalibration();
   startRunAfterCalibration = false;
-  game.startRun();
+  launchFirstOrQuickRun();
 });
 
 btnCameraToggle.addEventListener('click', () => {
@@ -291,8 +366,7 @@ sensitivitySlider.addEventListener('input', () => {
 });
 
 btnMute.addEventListener('click', () => {
-  const muted = sfx.toggleMute();
-  btnMute.textContent = muted ? '🔇' : '🔊';
+  toggleAllAudio();
 });
 
 btnPause.addEventListener('click', () => {
@@ -313,6 +387,7 @@ btnPauseRecalib.addEventListener('click', () => {
 });
 
 btnRetry.addEventListener('click', () => game.startRun());
+btnGoIntro.addEventListener('click', () => launchFirstOrQuickRun(true));
 btnGoRecalib.addEventListener('click', () => {
   void startWithCameraAndCalibrate(true);
 });
@@ -324,8 +399,7 @@ window.addEventListener('keydown', (e) => {
   const key = e.key.toLowerCase();
 
   if (key === 'm') {
-    const muted = sfx.toggleMute();
-    btnMute.textContent = muted ? '🔇' : '🔊';
+    toggleAllAudio();
     return;
   }
 
@@ -337,6 +411,15 @@ window.addEventListener('keydown', (e) => {
     calibBarFill.style.width = '0%';
     game.setMode('calibrating');
     webcam.beginCalibration(1150);
+    return;
+  }
+
+  if (
+    game.currentMode === 'intro' &&
+    (key === ' ' || key === 'enter' || key === 'escape')
+  ) {
+    e.preventDefault();
+    game.skipIntro();
     return;
   }
 
